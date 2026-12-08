@@ -1,58 +1,51 @@
-// ==========================================
-// PROYECTO UNIDAD 3 - GRAFICACIÓN (p5.js 3D)
-// HUD HTML Fijo + Pokebolas que Rodean Muros
-// ==========================================
-
-let player = {
+let jugador = {
   x: 0,
   y: 0,
   z: 300,
-  yaw: -Math.PI / 2,
-  speed: 5,
-  rotSpeed: 0.045,
-  radius: 20
+  giroY: -Math.PI / 2,
+  velocidad: 5,
+  velocidadGiro: 0.045,
+  radio: 20
 };
 
-let camConfig = {
-  distance: 180,
-  height: 140,
-  pitch: 0.45
+let camaraConfig = {
+  distancia: 185,
+  altura: 145,
+  inclinacion: 0.45
 };
 
-const ROOM_W = 800;
-const ROOM_D = 800;
-const WALL_H = 65;
+const ANCHO_SALA = 800;
+const FONDO_SALA = 800;
+const ALTO_MURO = 65;
 
-// Muros interiores bajos (x, z, ancho, profundidad)
-let walls = [
-  { x: -160, z: 160,  w: 260, d: 35 },
-  { x: 180,  z: 80,   w: 35,  d: 260 },
-  { x: -180, z: -80,  w: 35,  d: 250 },
-  { x: 60,   z: -180, w: 280, d: 35 }
+let muros = [
+  { x: -160, z: 160,  ancho: 260, fondo: 35 },
+  { x: 180,  z: 80,   ancho: 35,  fondo: 260 },
+  { x: -180, z: -80,  ancho: 35,  fondo: 250 },
+  { x: 60,   z: -180, ancho: 280, fondo: 35 }
 ];
 
-// Cubos de puntos
-let pointCubes = [
-  { x: -300, z: 280, active: true, respawnTimer: 0, color: [255, 220, 0] },
-  { x: 300,  z: 220, active: true, respawnTimer: 0, color: [0, 220, 255] },
-  { x: -280, z: -280, active: true, respawnTimer: 0, color: [255, 90, 180] }
+let cubosPuntos = [
+  { x: -300, z: 280, activo: true, tiempoReaparicion: 0, color: [255, 220, 0] },
+  { x: 300,  z: 220, activo: true, tiempoReaparicion: 0, color: [0, 220, 255] },
+  { x: -280, z: -280, activo: true, tiempoReaparicion: 0, color: [255, 90, 180] }
 ];
 
-// Enemigos (bolas con textura de pokebola)
-let enemies = [];
-let enemyTex;
-let spawnTimer = 0;
-const SPAWN_INTERVAL = 30000;
+let enemigos = [];
+let texturaEnemigo;
+let texturaPiso;
+let texturaMuro;
+let temporizadorAparicion = 0;
+const INTERVALO_APARICION = 30000;
 
-let score = 0;
-let isGameOver = false;
+let puntaje = 0;
+let juegoTerminado = false;
 
-// Elementos HTML para el HUD siempre visible
-let hudPanel;
-let gameOverScreen;
+let panelInterfaz;
+let pantallaDerrota;
 
 function preload() {
-  enemyTex = loadImage('fonts/images/pokemon.jpeg');
+  texturaEnemigo = loadImage('fonts/images/pokemon.jpeg');
 }
 
 function setup() {
@@ -60,380 +53,396 @@ function setup() {
   createCanvas(windowWidth, windowHeight, WEBGL);
   noSmooth();
   
-  createHTMLInterface();
-  resetGame();
+  crearTexturas();
+  crearInterfazHTML();
+  reiniciarJuego();
 }
 
-function createHTMLInterface() {
-  // 1. Panel superior izquierdo fijo (Puntaje, Pokebolas, Controles)
-  hudPanel = createDiv('');
-  hudPanel.style('position', 'fixed');
-  hudPanel.style('top', '15px');
-  hudPanel.style('left', '15px');
-  hudPanel.style('background', 'rgba(0, 0, 0, 0.8)');
-  hudPanel.style('border', '2px solid #555');
-  hudPanel.style('padding', '12px 16px');
-  hudPanel.style('font-family', 'monospace');
-  hudPanel.style('color', '#fff');
-  hudPanel.style('z-index', '100');
-  hudPanel.style('pointer-events', 'none'); // No bloquea el clic/arrastre del mouse
+function crearTexturas() {
+  texturaPiso = createGraphics(64, 64);
+  texturaPiso.noSmooth();
+  texturaPiso.background(80, 110, 80);
+  texturaPiso.fill(68, 95, 68);
+  texturaPiso.noStroke();
+  texturaPiso.rect(0, 0, 32, 32);
+  texturaPiso.rect(32, 32, 32, 32);
   
-  // 2. Pantalla de Game Over centrada
-  gameOverScreen = createDiv('');
-  gameOverScreen.style('position', 'fixed');
-  gameOverScreen.style('top', '0');
-  gameOverScreen.style('left', '0');
-  gameOverScreen.style('width', '100vw');
-  gameOverScreen.style('height', '100vh');
-  gameOverScreen.style('background', 'rgba(130, 0, 0, 0.85)');
-  gameOverScreen.style('display', 'none');
-  gameOverScreen.style('flex-direction', 'column');
-  gameOverScreen.style('justify-content', 'center');
-  gameOverScreen.style('align-items', 'center');
-  gameOverScreen.style('font-family', 'monospace');
-  gameOverScreen.style('color', '#fff');
-  gameOverScreen.style('text-align', 'center');
-  gameOverScreen.style('z-index', '200');
+  texturaMuro = createGraphics(64, 64);
+  texturaMuro.noSmooth();
+  texturaMuro.background(165, 95, 65);
+  texturaMuro.stroke(120, 65, 45);
+  texturaMuro.strokeWeight(3);
+  texturaMuro.line(0, 32, 64, 32);
+  texturaMuro.line(32, 0, 32, 32);
+  texturaMuro.line(16, 32, 16, 64);
 }
 
-function updateHTMLInterface() {
-  let nextSpawnSec = ceil((SPAWN_INTERVAL - spawnTimer) / 1000);
+function crearInterfazHTML() {
+  panelInterfaz = createDiv('');
+  panelInterfaz.style('position', 'fixed');
+  panelInterfaz.style('top', '15px');
+  panelInterfaz.style('left', '15px');
+  panelInterfaz.style('background', 'rgba(0, 0, 0, 0.8)');
+  panelInterfaz.style('border', '2px solid #555');
+  panelInterfaz.style('padding', '12px 16px');
+  panelInterfaz.style('font-family', 'monospace');
+  panelInterfaz.style('color', '#fff');
+  panelInterfaz.style('z-index', '100');
+  panelInterfaz.style('pointer-events', 'none');
   
-  hudPanel.html(`
+  pantallaDerrota = createDiv('');
+  pantallaDerrota.style('position', 'fixed');
+  pantallaDerrota.style('top', '0');
+  pantallaDerrota.style('left', '0');
+  pantallaDerrota.style('width', '100vw');
+  pantallaDerrota.style('height', '100vh');
+  pantallaDerrota.style('background', 'rgba(130, 0, 0, 0.85)');
+  pantallaDerrota.style('display', 'none');
+  pantallaDerrota.style('flex-direction', 'column');
+  pantallaDerrota.style('justify-content', 'center');
+  pantallaDerrota.style('align-items', 'center');
+  pantallaDerrota.style('font-family', 'monospace');
+  pantallaDerrota.style('color', '#fff');
+  pantallaDerrota.style('text-align', 'center');
+  pantallaDerrota.style('z-index', '200');
+}
+
+function actualizarInterfazHTML() {
+  let segundosRestantes = ceil((INTERVALO_APARICION - temporizadorAparicion) / 1000);
+  
+  panelInterfaz.html(`
     <div style="font-size: 22px; font-weight: bold; color: #ffe600; margin-bottom: 6px;">
-      PUNTOS: ${score}
+      PUNTOS: ${puntaje}
     </div>
     <div style="font-size: 14px; color: #ff7878; margin-bottom: 6px;">
-      Pokebolas: ${enemies.length} | Nueva en: ${nextSpawnSec}s
+      Pokebolas: ${enemigos.length} | Nueva en: ${segundosRestantes}s
     </div>
     <div style="font-size: 12px; color: #ccc;">
       WASD: Mover | Flechas/Mouse: Girar
     </div>
   `);
   
-  if (isGameOver) {
-    gameOverScreen.style('display', 'flex');
-    gameOverScreen.html(`
+  if (juegoTerminado) {
+    pantallaDerrota.style('display', 'flex');
+    pantallaDerrota.html(`
       <div style="font-size: 36px; font-weight: bold; margin-bottom: 16px;">
         ¡TE ATRAPÓ UNA POKEBOLA!
       </div>
       <div style="font-size: 24px; color: #ffe600; margin-bottom: 24px;">
-        PUNTUACIÓN FINAL: ${score}
+        PUNTUACIÓN FINAL: ${puntaje}
       </div>
       <div style="font-size: 18px; color: #eee;">
         Presiona la tecla [ R ] para volver a jugar
       </div>
     `);
   } else {
-    gameOverScreen.style('display', 'none');
+    pantallaDerrota.style('display', 'none');
   }
 }
 
-function resetGame() {
-  player.x = 0;
-  player.z = 300;
-  player.yaw = -Math.PI / 2;
+function reiniciarJuego() {
+  jugador.x = 0;
+  jugador.z = 300;
+  jugador.giroY = -Math.PI / 2;
   
-  score = 0;
-  isGameOver = false;
-  spawnTimer = 0;
+  puntaje = 0;
+  juegoTerminado = false;
+  temporizadorAparicion = 0;
   
-  pointCubes[0] = { x: -300, z: 280, active: true, respawnTimer: 0, color: [255, 220, 0] };
-  pointCubes[1] = { x: 300,  z: 220, active: true, respawnTimer: 0, color: [0, 220, 255] };
-  pointCubes[2] = { x: -280, z: -280, active: true, respawnTimer: 0, color: [255, 90, 180] };
+  cubosPuntos[0] = { x: -300, z: 280, activo: true, tiempoReaparicion: 0, color: [255, 220, 0] };
+  cubosPuntos[1] = { x: 300,  z: 220, activo: true, tiempoReaparicion: 0, color: [0, 220, 255] };
+  cubosPuntos[2] = { x: -280, z: -280, activo: true, tiempoReaparicion: 0, color: [255, 90, 180] };
   
-  enemies = [];
-  spawnEnemy(2.3);
-  updateHTMLInterface();
+  enemigos = [];
+  generarEnemigo(2.3);
+  actualizarInterfazHTML();
 }
 
 function draw() {
   background(35, 35, 45);
   
-  if (!isGameOver) {
-    handleControls();
-    updateCubes();
-    updateEnemies();
+  if (!juegoTerminado) {
+    manejarControles();
+    actualizarCubos();
+    actualizarEnemigos();
     
-    spawnTimer += deltaTime;
-    if (spawnTimer >= SPAWN_INTERVAL) {
-      spawnTimer = 0;
-      let randomSpeed = random(1.8, 4.3);
-      spawnEnemy(randomSpeed);
+    temporizadorAparicion += deltaTime;
+    if (temporizadorAparicion >= INTERVALO_APARICION) {
+      temporizadorAparicion = 0;
+      let velocidadAleatoria = random(1.8, 4.3);
+      generarEnemigo(velocidadAleatoria);
     }
   }
   
-  // Actualizar texto del HUD en pantalla
-  updateHTMLInterface();
+  actualizarInterfazHTML();
   
-  // Configurar cámara 3D en tercera persona
-  let camX = player.x - cos(player.yaw) * camConfig.distance;
-  let camZ = player.z - sin(player.yaw) * camConfig.distance;
-  let camY = -camConfig.height - sin(camConfig.pitch) * 90;
+  let camaraX = jugador.x - cos(jugador.giroY) * camaraConfig.distancia;
+  let camaraZ = jugador.z - sin(jugador.giroY) * camaraConfig.distancia;
+  let camaraY = -camaraConfig.altura - sin(camaraConfig.inclinacion) * 90;
   
-  camX = constrain(camX, -ROOM_W / 2 + 20, ROOM_W / 2 - 20);
-  camZ = constrain(camZ, -ROOM_D / 2 + 20, ROOM_D / 2 - 20);
+  camaraX = constrain(camaraX, -ANCHO_SALA / 2 + 20, ANCHO_SALA / 2 - 20);
+  camaraZ = constrain(camaraZ, -FONDO_SALA / 2 + 20, FONDO_SALA / 2 - 20);
   
-  let targetX = player.x + cos(player.yaw) * 30;
-  let targetY = -30;
-  let targetZ = player.z + sin(player.yaw) * 30;
+  let objetivoX = jugador.x + cos(jugador.giroY) * 30;
+  let objetivoY = -30;
+  let objetivoZ = jugador.z + sin(jugador.giroY) * 30;
   
-  camera(camX, camY, camZ, targetX, targetY, targetZ, 0, 1, 0);
+  camera(camaraX, camaraY, camaraZ, objetivoX, objetivoY, objetivoZ, 0, 1, 0);
   
   noLights();
   noStroke();
   
-  // Dibujar mundo 3D
-  drawRoom();
-  drawInteriorWalls();
-  drawCubes();
-  drawPlayer();
-  drawEnemies();
+  dibujarSala();
+  dibujarMurosInteriores();
+  dibujarPilaresEsquinas();
+  dibujarCubos();
+  dibujarJugador();
+  dibujarEnemigos();
 }
 
-// ==========================================
-// CONTROLES Y COLISIONES
-// ==========================================
-
-function handleControls() {
-  if (keyIsDown(LEFT_ARROW))  player.yaw -= player.rotSpeed;
-  if (keyIsDown(RIGHT_ARROW)) player.yaw += player.rotSpeed;
-  if (keyIsDown(UP_ARROW))    camConfig.pitch -= 0.03;
-  if (keyIsDown(DOWN_ARROW))  camConfig.pitch += 0.03;
+function manejarControles() {
+  if (keyIsDown(LEFT_ARROW))  jugador.giroY -= jugador.velocidadGiro;
+  if (keyIsDown(RIGHT_ARROW)) jugador.giroY += jugador.velocidadGiro;
+  if (keyIsDown(UP_ARROW))    camaraConfig.inclinacion -= 0.03;
+  if (keyIsDown(DOWN_ARROW))  camaraConfig.inclinacion += 0.03;
   
-  camConfig.pitch = constrain(camConfig.pitch, -0.1, 0.9);
+  camaraConfig.inclinacion = constrain(camaraConfig.inclinacion, -0.1, 0.9);
   
-  let forwardX = cos(player.yaw);
-  let forwardZ = sin(player.yaw);
-  let rightX = -sin(player.yaw);
-  let rightZ = cos(player.yaw);
+  let frenteX = cos(jugador.giroY);
+  let frenteZ = sin(jugador.giroY);
+  let derechaX = -sin(jugador.giroY);
+  let derechaZ = cos(jugador.giroY);
   
-  let moveX = 0;
-  let moveZ = 0;
+  let moverX = 0;
+  let moverZ = 0;
   
-  if (keyIsDown(87)) { moveX += forwardX; moveZ += forwardZ; } // W
-  if (keyIsDown(83)) { moveX -= forwardX; moveZ -= forwardZ; } // S
-  if (keyIsDown(65)) { moveX -= rightX;   moveZ -= rightZ; }   // A
-  if (keyIsDown(68)) { moveX += rightX;   moveZ += rightZ; }   // D
+  if (keyIsDown(87)) { moverX += frenteX; moverZ += frenteZ; }
+  if (keyIsDown(83)) { moverX -= frenteX; moverZ -= frenteZ; }
+  if (keyIsDown(65)) { moverX -= derechaX; moverZ -= derechaZ; }
+  if (keyIsDown(68)) { moverX += derechaX; moverZ += derechaZ; }
   
-  let mag = sqrt(moveX * moveX + moveZ * moveZ);
-  if (mag > 0) {
-    moveX = (moveX / mag) * player.speed;
-    moveZ = (moveZ / mag) * player.speed;
+  let magnitud = sqrt(moverX * moverX + moverZ * moverZ);
+  if (magnitud > 0) {
+    moverX = (moverX / magnitud) * jugador.velocidad;
+    moverZ = (moverZ / magnitud) * jugador.velocidad;
     
-    if (!checkCollision(player.x + moveX, player.z, player.radius)) player.x += moveX;
-    if (!checkCollision(player.x, player.z + moveZ, player.radius)) player.z += moveZ;
+    if (!verificarColision(jugador.x + moverX, jugador.z, jugador.radio)) jugador.x += moverX;
+    if (!verificarColision(jugador.x, jugador.z + moverZ, jugador.radio)) jugador.z += moverZ;
   }
 }
 
 function keyPressed() {
-  if (isGameOver && (key === 'r' || key === 'R')) {
-    resetGame();
+  if (juegoTerminado && (key === 'r' || key === 'R')) {
+    reiniciarJuego();
   }
 }
 
 function mouseDragged() {
-  if (!isGameOver) {
-    player.yaw += (mouseX - pmouseX) * 0.008;
-    camConfig.pitch += (mouseY - pmouseY) * 0.005;
-    camConfig.pitch = constrain(camConfig.pitch, -0.1, 0.9);
+  if (!juegoTerminado) {
+    jugador.giroY += (mouseX - pmouseX) * 0.008;
+    camaraConfig.inclinacion += (mouseY - pmouseY) * 0.005;
+    camaraConfig.inclinacion = constrain(camaraConfig.inclinacion, -0.1, 0.9);
   }
 }
 
-function checkCollision(x, z, r) {
-  let halfW = ROOM_W / 2 - r;
-  let halfD = ROOM_D / 2 - r;
+function verificarColision(x, z, radio) {
+  let mitadAncho = ANCHO_SALA / 2 - radio;
+  let mitadFondo = FONDO_SALA / 2 - radio;
   
-  if (x < -halfW || x > halfW || z < -halfD || z > halfD) return true;
+  if (x < -mitadAncho || x > mitadAncho || z < -mitadFondo || z > mitadFondo) return true;
   
-  for (let w of walls) {
-    if (x + r > w.x - w.w / 2 && x - r < w.x + w.w / 2 &&
-        z + r > w.z - w.d / 2 && z - r < w.z + w.d / 2) {
+  for (let muro of muros) {
+    if (x + radio > muro.x - muro.ancho / 2 && x - radio < muro.x + muro.ancho / 2 &&
+        z + radio > muro.z - muro.fondo / 2 && z - radio < muro.z + muro.fondo / 2) {
       return true;
     }
   }
   return false;
 }
 
-// ==========================================
-// ENEMIGOS QUE RODEAN MUROS SIN ATORARSE
-// ==========================================
-
-function spawnEnemy(speedVal) {
-  let corners = [
-    { x: -ROOM_W / 2 + 50, z: -ROOM_D / 2 + 50 },
-    { x:  ROOM_W / 2 - 50, z: -ROOM_D / 2 + 50 },
-    { x: -ROOM_W / 2 + 50, z:  ROOM_D / 2 - 50 },
-    { x:  ROOM_W / 2 - 50, z:  ROOM_D / 2 - 50 }
+function generarEnemigo(valorVelocidad) {
+  let esquinas = [
+    { x: -ANCHO_SALA / 2 + 65, z: -FONDO_SALA / 2 + 65 },
+    { x:  ANCHO_SALA / 2 - 65, z: -FONDO_SALA / 2 + 65 },
+    { x: -ANCHO_SALA / 2 + 65, z:  FONDO_SALA / 2 - 65 },
+    { x:  ANCHO_SALA / 2 - 65, z:  FONDO_SALA / 2 - 65 }
   ];
   
-  let farthestCorner = corners[0];
-  let maxDist = -1;
+  let esquinaLejana = esquinas[0];
+  let distanciaMaxima = -1;
   
-  for (let c of corners) {
-    let d = dist(player.x, player.z, c.x, c.z);
-    if (d > maxDist) {
-      maxDist = d;
-      farthestCorner = c;
+  for (let esquina of esquinas) {
+    let distancia = dist(jugador.x, jugador.z, esquina.x, esquina.z);
+    if (distancia > distanciaMaxima) {
+      distanciaMaxima = distancia;
+      esquinaLejana = esquina;
     }
   }
   
-  enemies.push({
-    x: farthestCorner.x + random(-15, 15),
-    z: farthestCorner.z + random(-15, 15),
-    radius: 22,
-    speed: speedVal,
-    rollAngle: 0,
-    facingAngle: 0,
-    avoidDir: 1
+  enemigos.push({
+    x: esquinaLejana.x + random(-15, 15),
+    z: esquinaLejana.z + random(-15, 15),
+    radio: 22,
+    velocidad: valorVelocidad,
+    anguloRodar: 0,
+    anguloDireccion: 0,
+    sentidoEvasion: 1
   });
 }
 
-function updateEnemies() {
-  for (let i = 0; i < enemies.length; i++) {
-    let e = enemies[i];
+function actualizarEnemigos() {
+  for (let i = 0; i < enemigos.length; i++) {
+    let enemigo = enemigos[i];
     
-    let baseAngle = atan2(player.z - e.z, player.x - e.x);
-    let chosenAngle = baseAngle;
+    let anguloBase = atan2(jugador.z - enemigo.z, jugador.x - enemigo.x);
+    let anguloElegido = anguloBase;
     
-    let lookDist = e.radius + 18;
-    let frontX = e.x + cos(baseAngle) * lookDist;
-    let frontZ = e.z + sin(baseAngle) * lookDist;
+    let distanciaVision = enemigo.radio + 18;
+    let frenteX = enemigo.x + cos(anguloBase) * distanciaVision;
+    let frenteZ = enemigo.z + sin(anguloBase) * distanciaVision;
     
-    if (checkCollision(frontX, frontZ, e.radius)) {
-      let foundClearPath = false;
-      for (let step = 1; step <= 6; step++) {
-        let offset = step * (PI / 7);
-        let testAngles = [
-          baseAngle + offset * e.avoidDir,
-          baseAngle - offset * e.avoidDir
+    if (verificarColision(frenteX, frenteZ, enemigo.radio)) {
+      let caminoLibre = false;
+      for (let paso = 1; paso <= 6; paso++) {
+        let desfase = paso * (PI / 7);
+        let angulosPrueba = [
+          anguloBase + desfase * enemigo.sentidoEvasion,
+          anguloBase - desfase * enemigo.sentidoEvasion
         ];
         
-        for (let a of testAngles) {
-          let tx = e.x + cos(a) * lookDist;
-          let tz = e.z + sin(a) * lookDist;
-          if (!checkCollision(tx, tz, e.radius)) {
-            chosenAngle = a;
-            e.avoidDir = (a === baseAngle + offset * e.avoidDir) ? e.avoidDir : -e.avoidDir;
-            foundClearPath = true;
+        for (let angulo of angulosPrueba) {
+          let pruebaX = enemigo.x + cos(angulo) * distanciaVision;
+          let pruebaZ = enemigo.z + sin(angulo) * distanciaVision;
+          if (!verificarColision(pruebaX, pruebaZ, enemigo.radio)) {
+            anguloElegido = angulo;
+            enemigo.sentidoEvasion = (angulo === anguloBase + desfase * enemigo.sentidoEvasion) ? enemigo.sentidoEvasion : -enemigo.sentidoEvasion;
+            caminoLibre = true;
             break;
           }
         }
-        if (foundClearPath) break;
+        if (caminoLibre) break;
       }
     }
     
-    e.facingAngle = chosenAngle;
-    let vx = cos(chosenAngle) * e.speed;
-    let vz = sin(chosenAngle) * e.speed;
+    enemigo.anguloDireccion = anguloElegido;
+    let velX = cos(anguloElegido) * enemigo.velocidad;
+    let velZ = sin(anguloElegido) * enemigo.velocidad;
     
-    // Separación entre pokebolas
-    let sepX = 0;
-    let sepZ = 0;
-    for (let j = 0; j < enemies.length; j++) {
+    let separacionX = 0;
+    let separacionZ = 0;
+    for (let j = 0; j < enemigos.length; j++) {
       if (i === j) continue;
-      let other = enemies[j];
-      let diffX = e.x - other.x;
-      let diffZ = e.z - other.z;
-      let distBetween = sqrt(diffX * diffX + diffZ * diffZ);
-      let minSeparation = e.radius + other.radius + 6;
+      let otro = enemigos[j];
+      let difX = enemigo.x - otro.x;
+      let difZ = enemigo.z - otro.z;
+      let distanciaEntre = sqrt(difX * difX + difZ * difZ);
+      let separacionMinima = enemigo.radio + otro.radio + 6;
       
-      if (distBetween < minSeparation) {
-        if (distBetween === 0) {
-          sepX += random(-1, 1);
-          sepZ += random(-1, 1);
+      if (distanciaEntre < separacionMinima) {
+        if (distanciaEntre === 0) {
+          separacionX += random(-1, 1);
+          separacionZ += random(-1, 1);
         } else {
-          let overlap = (minSeparation - distBetween) / minSeparation;
-          sepX += (diffX / distBetween) * overlap * 3.5;
-          sepZ += (diffZ / distBetween) * overlap * 3.5;
+          let empuje = (separacionMinima - distanciaEntre) / separacionMinima;
+          separacionX += (difX / distanciaEntre) * empuje * 3.5;
+          separacionZ += (difZ / distanciaEntre) * empuje * 3.5;
         }
       }
     }
     
-    let totalVx = vx + sepX;
-    let totalVz = vz + sepZ;
+    let totalVelX = velX + separacionX;
+    let totalVelZ = velZ + separacionZ;
     
-    let moved = false;
-    if (!checkCollision(e.x + totalVx, e.z, e.radius)) {
-      e.x += totalVx;
-      moved = true;
+    let seMovio = false;
+    if (!verificarColision(enemigo.x + totalVelX, enemigo.z, enemigo.radio)) {
+      enemigo.x += totalVelX;
+      seMovio = true;
     }
-    if (!checkCollision(e.x, e.z + totalVz, e.radius)) {
-      e.z += totalVz;
-      moved = true;
-    }
-    
-    if (moved) {
-      e.rollAngle += e.speed / e.radius;
+    if (!verificarColision(enemigo.x, enemigo.z + totalVelZ, enemigo.radio)) {
+      enemigo.z += totalVelZ;
+      seMovio = true;
     }
     
-    if (dist(player.x, player.z, e.x, e.z) < (player.radius + e.radius - 4)) {
-      isGameOver = true;
+    if (seMovio) {
+      enemigo.anguloRodar += enemigo.velocidad / enemigo.radio;
+    }
+    
+    if (dist(jugador.x, jugador.z, enemigo.x, enemigo.z) < (jugador.radio + enemigo.radio - 4)) {
+      juegoTerminado = true;
     }
   }
 }
 
-function drawEnemies() {
-  for (let e of enemies) {
+function dibujarEnemigos() {
+  for (let enemigo of enemigos) {
     push();
-    translate(e.x, -e.radius, e.z);
-    rotateY(-e.facingAngle + HALF_PI);
-    rotateX(e.rollAngle);
+    translate(enemigo.x, -enemigo.radio, enemigo.z);
+    rotateY(-enemigo.anguloDireccion + HALF_PI);
+    rotateX(enemigo.anguloRodar);
     
-    if (enemyTex) {
-      texture(enemyTex);
+    if (texturaEnemigo) {
+      texture(texturaEnemigo);
     } else {
       fill(220, 40, 40);
     }
-    sphere(e.radius, 12, 8);
+    sphere(enemigo.radio, 12, 8);
     pop();
   }
 }
 
-// ==========================================
-// CUBOS DE PUNTOS Y REAPARICIÓN
-// ==========================================
-
-function updateCubes() {
-  for (let c of pointCubes) {
-    if (c.active) {
-      if (dist(player.x, player.z, c.x, c.z) < 42) {
-        score += 1;
-        c.active = false;
-        c.respawnTimer = 120;
+function actualizarCubos() {
+  for (let cubo of cubosPuntos) {
+    if (cubo.activo) {
+      if (dist(jugador.x, jugador.z, cubo.x, cubo.z) < 42) {
+        puntaje += 1;
+        cubo.activo = false;
+        cubo.tiempoReaparicion = 120;
       }
     } else {
-      c.respawnTimer--;
-      if (c.respawnTimer <= 0) {
-        respawnCube(c);
+      cubo.tiempoReaparicion--;
+      if (cubo.tiempoReaparicion <= 0) {
+        reaparecerCubo(cubo);
       }
     }
   }
 }
 
-function respawnCube(cube) {
+function reaparecerCubo(cubo) {
   for (let intentos = 0; intentos < 30; intentos++) {
-    let rx = random(-ROOM_W / 2 + 60, ROOM_W / 2 - 60);
-    let rz = random(-ROOM_D / 2 + 60, ROOM_D / 2 - 60);
+    let aleatorioX = random(-ANCHO_SALA / 2 + 60, ANCHO_SALA / 2 - 60);
+    let aleatorioZ = random(-FONDO_SALA / 2 + 60, FONDO_SALA / 2 - 60);
     
-    if (!checkCollision(rx, rz, 30) && dist(rx, rz, player.x, player.z) > 90) {
-      cube.x = rx;
-      cube.z = rz;
-      cube.active = true;
+    if (!verificarColision(aleatorioX, aleatorioZ, 30) && dist(aleatorioX, aleatorioZ, jugador.x, jugador.z) > 90) {
+      cubo.x = aleatorioX;
+      cubo.z = aleatorioZ;
+      cubo.activo = true;
       return;
     }
   }
-  cube.active = true;
+  cubo.activo = true;
 }
 
-// ==========================================
-// MODELO BÁSICO DEL JUGADOR Y ESCENARIO
-// ==========================================
+function dibujarCubos() {
+  for (let cubo of cubosPuntos) {
+    if (cubo.activo) {
+      push();
+      translate(cubo.x, -22, cubo.z);
+      rotateY(frameCount * 0.04);
+      
+      let pulso = 1 + sin(frameCount * 0.08) * 0.15;
+      scale(pulso);
+      
+      fill(cubo.color[0], cubo.color[1], cubo.color[2]);
+      box(22);
+      pop();
+    }
+  }
+}
 
-function drawPlayer() {
+function dibujarJugador() {
   push();
-  translate(player.x, player.y, player.z);
-  rotateY(-player.yaw + HALF_PI);
+  translate(jugador.x, jugador.y, jugador.z);
+  rotateY(-jugador.giroY + HALF_PI);
   
   push();
   translate(0, -20, 0);
@@ -442,65 +451,102 @@ function drawPlayer() {
   pop();
   
   push();
+  translate(0, -22, -10);
+  fill(40, 75, 150);
+  ellipsoid(9, 14, 6, 8, 6);
+  pop();
+  
+  push();
   translate(0, -48, 0);
   fill(230, 185, 145);
   box(18, 18, 18);
   pop();
   
+  push();
+  translate(0, -64, 0);
+  rotateX(PI);
+  fill(220, 50, 50);
+  cone(12, 16, 8);
+  pop();
+  
   pop();
 }
 
-function drawRoom() {
+function dibujarSala() {
   push();
   translate(0, 0, 0);
   rotateX(HALF_PI);
-  fill(85, 115, 85);
-  plane(ROOM_W, ROOM_D);
+  texture(texturaPiso);
+  plane(ANCHO_SALA, FONDO_SALA);
   pop();
   
   fill(130, 130, 130);
   
   push();
-  translate(0, -WALL_H / 2, -ROOM_D / 2);
-  box(ROOM_W, WALL_H, 20);
+  translate(0, -ALTO_MURO / 2, -FONDO_SALA / 2);
+  box(ANCHO_SALA, ALTO_MURO, 20);
   pop();
   
   push();
-  translate(0, -WALL_H / 2, ROOM_D / 2);
-  box(ROOM_W, WALL_H, 20);
+  translate(0, -ALTO_MURO / 2, FONDO_SALA / 2);
+  box(ANCHO_SALA, ALTO_MURO, 20);
   pop();
   
   push();
-  translate(-ROOM_W / 2, -WALL_H / 2, 0);
-  box(20, WALL_H, ROOM_D);
+  translate(-ANCHO_SALA / 2, -ALTO_MURO / 2, 0);
+  box(20, ALTO_MURO, FONDO_SALA);
   pop();
   
   push();
-  translate(ROOM_W / 2, -WALL_H / 2, 0);
-  box(20, WALL_H, ROOM_D);
+  translate(ANCHO_SALA / 2, -ALTO_MURO / 2, 0);
+  box(20, ALTO_MURO, FONDO_SALA);
   pop();
 }
 
-function drawInteriorWalls() {
-  fill(165, 95, 65);
-  for (let w of walls) {
+function dibujarMurosInteriores() {
+  texture(texturaMuro);
+  for (let muro of muros) {
     push();
-    translate(w.x, -WALL_H / 2, w.z);
-    box(w.w, WALL_H, w.d);
+    translate(muro.x, -ALTO_MURO / 2, muro.z);
+    box(muro.ancho, ALTO_MURO, muro.fondo);
     pop();
   }
 }
 
-function drawCubes() {
-  for (let c of pointCubes) {
-    if (c.active) {
-      push();
-      translate(c.x, -22, c.z);
-      rotateY(frameCount * 0.04);
-      fill(c.color[0], c.color[1], c.color[2]);
-      box(22);
-      pop();
-    }
+function dibujarPilaresEsquinas() {
+  let esquinas = [
+    { x: -ANCHO_SALA / 2 + 25, z: -FONDO_SALA / 2 + 25 },
+    { x:  ANCHO_SALA / 2 - 25, z: -FONDO_SALA / 2 + 25 },
+    { x: -ANCHO_SALA / 2 + 25, z:  FONDO_SALA / 2 - 25 },
+    { x:  ANCHO_SALA / 2 - 25, z:  FONDO_SALA / 2 - 25 }
+  ];
+  
+  for (let esquina of esquinas) {
+    push();
+    translate(esquina.x, 0, esquina.z);
+    
+    push();
+    translate(0, -45, 0);
+    fill(100, 100, 115);
+    cylinder(14, 90, 8);
+    pop();
+    
+    push();
+    translate(0, -100, 0);
+    rotateX(PI);
+    fill(200, 60, 60);
+    cone(18, 22, 8);
+    pop();
+    
+    push();
+    translate(0, -50, 0);
+    rotateX(HALF_PI);
+    rotateZ(frameCount * 0.03);
+    fill(255, 210, 0);
+    torus(22, 3, 8, 6);
+    pop();
+    
+    pop();
   }
 }
 
